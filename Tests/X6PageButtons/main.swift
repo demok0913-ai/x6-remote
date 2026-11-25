@@ -4,6 +4,71 @@ import Foundation
 
 @MainActor
 enum X6PageButtonTests {
+    static func testNativePageOwnershipSurvivesRestartWithoutKeepingKeysSuppressed() throws {
+        let suite = "X6NativePageChecks." + UUID().uuidString
+        let defaults = try unwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let up: UInt64 = (7 << 32) | 75
+        var current: [HIDUsageMapping] = []
+        let service = RemoteVoiceMappingService(registryID: 1,
+            readMappings: { current }, setMappings: { current = $0; return true })
+        let original = X6NativePageKeyMapper(defaults: defaults, serviceProvider: { [service] })
+        requireTrue(original.update(sources: [up]))
+        // Simulate process death: create a new controller without calling restore.
+        let restarted = X6NativePageKeyMapper(defaults: defaults, serviceProvider: { [service] })
+        requireTrue(restarted.update(sources: [up]))
+        restarted.restore()
+        requireTrue(current.isEmpty)
+    }
+
+    static func testNativePageSuppressionPreservesOtherMappingsAndRestoresOnPause() {
+        let up: UInt64 = (7 << 32) | 75
+        let down: UInt64 = (7 << 32) | 78
+        let unrelated = HIDUsageMapping(source: 123, destination: 456)
+        let originalPage = HIDUsageMapping(source: up, destination: 789)
+        var current = [unrelated, originalPage]
+        let service = RemoteVoiceMappingService(registryID: 123, locationID: nil,
+            readMappings: { current }, setMappings: { current = $0; return true })
+        let mapper = X6NativePageKeyMapper(serviceProvider: { [service] })
+        requireTrue(mapper.update(sources: [up, down]))
+        requireTrue(current.contains(unrelated))
+        requireTrue(current.contains(HIDUsageMapping(source: up, destination: 0)))
+        requireTrue(current.contains(HIDUsageMapping(source: down, destination: 0)))
+        requireTrue(mapper.update(sources: [down]))
+        requireTrue(current.contains(originalPage))
+        // A setting written by another utility must survive restoration.
+        current.append(HIDUsageMapping(source: 555, destination: 666))
+        mapper.restore()
+        requireEqual(current.count, 3)
+        requireTrue(current.contains(originalPage))
+        requireTrue(current.contains(unrelated))
+        requireTrue(current.contains(HIDUsageMapping(source: 555, destination: 666)))
+    }
+
+    static func testNativePageSuppressionRollsBackFailedServiceAndHandlesReconnect() {
+        let up: UInt64 = (7 << 32) | 75
+        var first: [HIDUsageMapping] = []
+        var second: [HIDUsageMapping] = []
+        let a = RemoteVoiceMappingService(registryID: 1, locationID: nil,
+            readMappings: { first }, setMappings: { first = $0; return true })
+        let failing = RemoteVoiceMappingService(registryID: 2, locationID: nil,
+            readMappings: { [] }, setMappings: { _ in false })
+        let b = RemoteVoiceMappingService(registryID: 3, locationID: nil,
+            readMappings: { second }, setMappings: { second = $0; return true })
+        var services = [a, failing]
+        let mapper = X6NativePageKeyMapper(serviceProvider: { services })
+        requireFalse(mapper.update(sources: [up]))
+        requireTrue(first.isEmpty)
+        services = [a]
+        requireTrue(mapper.update(sources: [up]))
+        services = [b]
+        requireTrue(mapper.update(sources: [up]))
+        requireEqual(second, [HIDUsageMapping(source: up, destination: 0)])
+        mapper.restore()
+        requireTrue(second.isEmpty)
+        requireTrue(mapper.update(sources: []))
+    }
+
     static func testPageHotspotsAreSeparateFromExistingButtons() throws {
         let keys = X6RemoteLayout.keys
         let up = try unwrap(keys.first { $0.0 == "page_up" })
@@ -81,6 +146,9 @@ private func unwrap<T>(_ value: T?) throws -> T { guard let value else { throw N
 @_cdecl("x6_page_checks")
 public func x6PageChecks() -> Int32 {
     do {
+        X6PageButtonTests.testNativePageSuppressionPreservesOtherMappingsAndRestoresOnPause()
+        X6PageButtonTests.testNativePageSuppressionRollsBackFailedServiceAndHandlesReconnect()
+        try X6PageButtonTests.testNativePageOwnershipSurvivesRestartWithoutKeepingKeysSuppressed()
         try X6PageButtonTests.testPageHotspotsAreSeparateFromExistingButtons()
         try X6PageButtonTests.testPageButtonsHaveIndependentPersistentSlotsWithoutChangingXiaomiLayout()
         try X6PageButtonTests.testLearningPageButtonCannotStealExistingPhysicalBinding()

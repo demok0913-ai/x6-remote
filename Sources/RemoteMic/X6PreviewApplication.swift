@@ -40,6 +40,8 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     private lazy var localization = LocalizationStore(settings: settings)
     private let interactions = RemoteButtonInteractionController()
     private var router = X6MappingRouter()
+    private lazy var nativePageKeys = X6NativePageKeyMapper(defaults: mappingDefaults)
+    private var nativePagesReady = false
     private var learnedKey: X6HIDObservationDecoder.Key?
     private let slots = NSPopUpButton()
     private let triggers = NSPopUpButton()
@@ -121,6 +123,8 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.router.suspendForSleep()
+                self.nativePageKeys.restore()
+                self.nativePagesReady = false
                 self.interactions.cancelAll(reason: "system_sleep")
                 self.hid.stop()
                 self.requestGeneration += 1
@@ -452,6 +456,10 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     private func handleMapped(_ phase: RemoteButtonPhase, button: RemoteButton) {
+        if (button == .pageUp || button == .pageDown), !nativePagesReady {
+            mappingStatus.stringValue = "PG 原始翻页尚未屏蔽，暂不发送快捷键，以免同时执行两个功能。"
+            return
+        }
         interactions.handle(phase, button: button,
             snapshot: settings.interactionSnapshot(for: button).withMode(.once),
             valid: { [weak self] in self?.router.enabled == true },
@@ -503,6 +511,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
             return
         }
         router.enabled = true
+        updateNativePageKeys()
         mappingDefaults.set(true, forKey: "x6MappingsEnabled")
         mappingStatus.stringValue = "映射已开启；重启、唤醒或接收器重连后自动恢复。"
         AppLogger.shared.write("X6 MAPPING phase=enabled bindings=\(router.bindings.count)")
@@ -515,6 +524,8 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     private func pauseMappings(reason: String, remember: Bool = true) {
         if remember { mappingDefaults.set(false, forKey: "x6MappingsEnabled") }
         router.reset()
+        nativePageKeys.restore()
+        nativePagesReady = false
         interactions.cancelAll(reason: "x6_mapping_paused")
         mappingStatus.stringValue = reason
     }
@@ -686,6 +697,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     private func refresh() {
+        if router.enabled { updateNativePageKeys() }
         connectionHeading.stringValue = hid.connectedCount > 0
             ? (router.enabled ? "● 已连接 · 映射已开启" : "● 已连接 · 映射暂停")
             : "○ 等待遥控器连接"
@@ -699,6 +711,23 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
         if !inputPresent || !outputPresent ||
                 ApplicationInstanceGuard.existingApplication(bundleIdentifier: "com.hd838a.RemoteMic") != nil {
             audio.stop(reason: "device_or_isolation_changed", drain: false)
+        }
+    }
+
+    private func updateNativePageKeys() {
+        let sources = Set(router.bindings.compactMap { binding -> UInt64? in
+            guard (binding.action == "page_up" || binding.action == "page_down"),
+                  binding.key.page == 7, [UInt32(75), UInt32(78)].contains(binding.key.usage),
+                  let button = RemoteButton(rawValue: binding.action),
+                  ButtonTrigger.allCases.contains(where: {
+                      settings.configuredAction(for: button, trigger: $0).action != .disabled
+                  }) else { return nil }
+            return (UInt64(binding.key.page) << 32) | UInt64(binding.key.usage)
+        })
+        let wasReady = nativePagesReady
+        nativePagesReady = nativePageKeys.update(sources: sources)
+        if nativePagesReady != wasReady {
+            AppLogger.shared.write("X6 NATIVE PAGE ready=\(nativePagesReady) sources=\(sources.count)")
         }
     }
 
