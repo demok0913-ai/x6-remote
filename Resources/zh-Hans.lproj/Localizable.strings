@@ -1446,3 +1446,6 @@
 "audio.mac_microphone.voice_hold" = "按住说话，松开结束";
 "audio.mac_microphone.voice_toggle" = "按一下开始，再按一下结束";
 "audio.mac_microphone.error.input_monitoring" = "无法监听语音快捷键。请在系统设置中允许输入监控后重试。";
+
+"remote.button.full.page_up" = "PG+ 上翻页";
+"remote.button.full.page_down" = "PG− 下翻页";

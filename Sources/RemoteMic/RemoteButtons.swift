@@ -21,6 +21,9 @@ enum RemoteButton: String, CaseIterable, Codable, Identifiable {
     case youtube
     case netflix
     case input
+    /// X6 page buttons use their own persisted slots, learned through the X6 adapter.
+    case pageUp = "page_up"
+    case pageDown = "page_down"
 
     /// Buttons physically present on the Xiaomi RC001/RC003 layout.
     /// Siri Remote has its own private page and does not use this list.
@@ -28,6 +31,8 @@ enum RemoteButton: String, CaseIterable, Codable, Identifiable {
         .power, .up, .left, .ok, .right, .down, .back,
         .volumeUp, .home, .volumeDown, .menu, .tv,
     ]
+
+    static let x6Cases: [RemoteButton] = xiaomiCases + [.pageUp, .pageDown]
 
     var id: String { rawValue }
 
@@ -54,6 +59,8 @@ enum RemoteButton: String, CaseIterable, Codable, Identifiable {
         case .youtube: return 0x1002
         case .netflix: return 0x1003
         case .input: return 0x1004
+        case .pageUp: return 0x1005
+        case .pageDown: return 0x1006
         }
     }
 
@@ -76,6 +83,8 @@ enum RemoteButton: String, CaseIterable, Codable, Identifiable {
         case .youtube: return "YouTube"
         case .netflix: return "NETFLIX"
         case .input: return localization.text("remote.button.short.input")
+        case .pageUp: return "PG+"
+        case .pageDown: return "PG−"
         }
     }
 
@@ -98,6 +107,8 @@ enum RemoteButton: String, CaseIterable, Codable, Identifiable {
         case .youtube: return localization.text("remote.button.full.youtube")
         case .netflix: return localization.text("remote.button.full.netflix")
         case .input: return localization.text("remote.button.full.input")
+        case .pageUp: return localization.text("remote.button.full.page_up")
+        case .pageDown: return localization.text("remote.button.full.page_down")
         }
     }
 
@@ -132,6 +143,8 @@ enum RemoteButton: String, CaseIterable, Codable, Identifiable {
         // Chromecast 的三颗专有键由私有包的 HID 通道独占读取：映射开启时设备被整个独占，
         // 系统侧不会同时收到事件，因此不存在需要抑制的原生事件。
         case .youtube, .netflix, .input: return nil
+        case .pageUp: return .keyboard(keyCode: 116)
+        case .pageDown: return .keyboard(keyCode: 121)
         }
     }
 
@@ -183,6 +196,8 @@ extension RemoteButton {
         // 这三颗键只属于 Chromecast 遥控器，由它自己的画布渲染；小米画布的卡片集合是
         // `RemoteButton.xiaomiCases`，不会出现它们，这里只是满足枚举穷尽性。
         case .youtube, .netflix, .input: return "questionmark"
+        case .pageUp: return "arrow.up.to.line"
+        case .pageDown: return "arrow.down.to.line"
         }
     }
 

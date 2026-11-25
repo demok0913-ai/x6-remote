@@ -1447,3 +1447,6 @@
 "audio.mac_microphone.voice_hold" = "Hold to speak; release to finish";
 "audio.mac_microphone.voice_toggle" = "Press to start; press again to finish";
 "audio.mac_microphone.error.input_monitoring" = "Cannot observe the voice shortcut. Allow Input Monitoring in System Settings and retry.";
+
+"remote.button.full.page_up" = "PG+ Page Up";
+"remote.button.full.page_down" = "PG− Page Down";

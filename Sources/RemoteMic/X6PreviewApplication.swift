@@ -83,7 +83,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     private var supportedActions: [ButtonAction] {
         ButtonAction.allCases.filter { !$0.isAppInternal && $0 != .combinationAction && $0 != .appSwitcher && $0 != .openRemoteMic }
     }
-    private var selectedSlot: RemoteButton { RemoteButton.xiaomiCases[max(0, slots.indexOfSelectedItem)] }
+    private var selectedSlot: RemoteButton { RemoteButton.x6Cases[max(0, slots.indexOfSelectedItem)] }
     private var selectedTrigger: ButtonTrigger { ButtonTrigger.allCases[max(0, triggers.indexOfSelectedItem)] }
     private let hid = X6PreviewHID()
     private let audio = X6PreviewAudio()
@@ -228,7 +228,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     private func makeCardInterface() -> NSView {
-        slots.addItems(withTitles: RemoteButton.xiaomiCases.map { $0.displayName(using: localization) })
+        slots.addItems(withTitles: RemoteButton.x6Cases.map { $0.displayName(using: localization) })
         slots.target = self; slots.action = #selector(selectMapping)
         triggers.addItems(withTitles: ButtonTrigger.allCases.map { $0.displayName(using: localization) })
         triggers.target = self; triggers.action = #selector(selectMapping)
@@ -244,7 +244,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
         let header = NSStackView(views: [title, connectionHeading, NSView(), enable, pause])
         header.spacing = 18
         let canvas = NSHostingView(rootView: X6RemoteCanvas(selected: selectedSlot.rawValue) { [weak self] raw in
-            guard let self, let index = RemoteButton.xiaomiCases.firstIndex(where: { $0.rawValue == raw }) else { return }
+            guard let self, let index = RemoteButton.x6Cases.firstIndex(where: { $0.rawValue == raw }) else { return }
             self.slots.selectItem(at: index)
             self.selectMapping()
         })
@@ -334,7 +334,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
     @objc private func selectCardButton(_ sender: NSButton) {
         guard let raw = sender.identifier?.rawValue,
-              let index = RemoteButton.xiaomiCases.firstIndex(where: { $0.rawValue == raw }) else { return }
+              let index = RemoteButton.x6Cases.firstIndex(where: { $0.rawValue == raw }) else { return }
         slots.selectItem(at: index)
         selectMapping()
     }
@@ -345,7 +345,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
                 let bindings = try JSONDecoder().decode([X6MappingRouter.Binding].self, from: data)
                 guard Set(bindings.map(\.key)).count == bindings.count,
                       Set(bindings.map(\.action)).count == bindings.count,
-                      bindings.allSatisfy({ binding in RemoteButton.xiaomiCases.contains { $0.rawValue == binding.action } }) else {
+                      bindings.allSatisfy({ binding in RemoteButton.x6Cases.contains { $0.rawValue == binding.action } }) else {
                     throw CocoaError(.coderReadCorrupt)
                 }
                 router.bindings = bindings
@@ -375,7 +375,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     private func refreshSlotTitles() {
-        for (index, button) in RemoteButton.xiaomiCases.enumerated() {
+        for (index, button) in RemoteButton.x6Cases.enumerated() {
             let occupied = router.bindings.contains { $0.action == button.rawValue }
             slots.item(at: index)?.title = button.displayName(using: localization) + (occupied ? " · 已绑定" : " · 空位")
         }
@@ -409,7 +409,7 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     @objc private func addSource() {
-        guard let index = RemoteButton.xiaomiCases.firstIndex(where: { button in
+        guard let index = RemoteButton.x6Cases.firstIndex(where: { button in
             !router.bindings.contains { $0.action == button.rawValue }
         }) else {
             pauseMappings(reason: "当前按键位置已全部使用，请先解除不需要的对应。")
@@ -426,7 +426,12 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
             let assignment = X6MappingRouter.Binding(key: key, name: selectedSlot.rawValue,
                 action: selectedSlot.rawValue, shortcutCode: nil, shortcutFlags: 0, shortcutLabel: "")
             guard let bindings = X6MappingRouter.adding(assignment, to: router.bindings) else {
-                mappingStatus.stringValue = "该实体键或配置位置已有对应，原绑定未改动。请换一个实体键，或先明确解除原对应。"
+                if let existing = router.bindings.first(where: { $0.key == key }),
+                   let button = RemoteButton(rawValue: existing.action) {
+                    mappingStatus.stringValue = "该实体键已对应“\(button.displayName(using: localization))”。请在位置列表中选择它并解除对应，再回到当前按键录入。原绑定未改动。"
+                } else {
+                    mappingStatus.stringValue = "当前配置位置已有对应，原绑定未改动。请先解除原对应。"
+                }
                 return
             }
             do {
@@ -714,12 +719,8 @@ private final class X6MappingDocumentView: NSView {
     override var isFlipped: Bool { true }
 }
 
-@MainActor
-private struct X6RemoteCanvas: View {
-    var selected: String
-    let onSelect: (String) -> Void
-    // Normalized to the full transparent asset; never used as HID identifiers.
-    private let keys: [(String, String, CGFloat, CGFloat, CGFloat, CGFloat)] = [
+enum X6RemoteLayout {
+    static let keys: [(String, String, CGFloat, CGFloat, CGFloat, CGFloat)] = [
         ("power", "电源键", 0.50, 0.092, 0.20, 0.067),
         ("back", "返回键", 0.285, 0.238, 0.20, 0.045),
         ("menu", "菜单键", 0.50, 0.238, 0.20, 0.045),
@@ -730,8 +731,17 @@ private struct X6RemoteCanvas: View {
         ("right", "右键", 0.715, 0.382, 0.18, 0.07),
         ("down", "下键", 0.50, 0.458, 0.20, 0.045),
         ("volume_up", "音量加", 0.735, 0.51, 0.20, 0.064),
-        ("volume_down", "音量减", 0.735, 0.602, 0.20, 0.064)
+        ("volume_down", "音量减", 0.735, 0.602, 0.20, 0.064),
+        ("page_up", "PG+ 上翻页", 0.265, 0.51, 0.20, 0.064),
+        ("page_down", "PG− 下翻页", 0.265, 0.602, 0.20, 0.064)
     ]
+}
+
+@MainActor
+private struct X6RemoteCanvas: View {
+    var selected: String
+    let onSelect: (String) -> Void
+    private let keys = X6RemoteLayout.keys
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
