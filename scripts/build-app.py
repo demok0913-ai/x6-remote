@@ -16,6 +16,21 @@ def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
 
+def copy_x6_localizations(source, destination):
+    for language in ['en', 'zh-Hans']:
+        target = destination / f'{language}.lproj'
+        shutil.copytree(source / f'{language}.lproj', target)
+        # System permission dialogs prefer localized metadata over Info.plist.
+        # Do not ship the upstream application's identity or permission text.
+        description = ('仅在你启用音频接入时，使用所选 USB 音频输入。'
+                       if language == 'zh-Hans' else
+                       'Use the selected USB audio input only when you enable audio routing.')
+        (target / 'InfoPlist.strings').write_text(
+            '"CFBundleDisplayName" = "X6遥控";\n'
+            '"CFBundleName" = "X6遥控";\n'
+            f'"NSMicrophoneUsageDescription" = "{description}";\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--configuration', choices=['debug', 'release'], default='debug')
@@ -48,8 +63,8 @@ def main():
     shutil.copy2(bin_dir / 'RemoteMic', binary)
     # ditto preserves framework symlinks and permissions.
     run('ditto', str(bin_dir / 'Sparkle.framework'), str(frameworks / 'Sparkle.framework'))
-    for name in ['en.lproj', 'zh-Hans.lproj', 'Fonts']:
-        shutil.copytree(root / 'Resources' / name, resources / name)
+    copy_x6_localizations(root / 'Resources', resources)
+    shutil.copytree(root / 'Resources' / 'Fonts', resources / 'Fonts')
     for source in (root / 'Resources').glob('StatusIcon*.png'):
         shutil.copy2(source, resources / source.name)
     for name in ['X6Remote.icns', 'X6RemoteFront.png']:

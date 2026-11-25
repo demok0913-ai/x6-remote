@@ -567,13 +567,21 @@ private final class X6PreviewDelegate: NSObject, NSApplicationDelegate, NSWindow
 
     private func startHID(requestPermission: Bool = true) {
         // Automatic recovery uses existing permission only; it never opens a permission prompt.
-        guard IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted ||
+        let access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
+        AppLogger.shared.write("X6 HID phase=permission_check access=\(access.rawValue) request=\(requestPermission)")
+        guard access == kIOHIDAccessTypeGranted ||
                 (requestPermission && IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)) else {
-            hidStatus.stringValue = "按键检测权限未授予。可在系统设置中为 X6遥控授权后再试。"
+            let message = "无法接收按键：请在系统设置 → 隐私与安全性 → 输入监控中，为当前版本的 X6遥控开启权限。更新后旧授权可能失效，需移除旧条目后重新添加。"
+            hidStatus.stringValue = message
+            mappingStatus.stringValue = message
+            AppLogger.shared.write("X6 HID phase=permission_denied")
             return
         }
         let result = hid.start()
         hidStatus.stringValue = result == kIOReturnSuccess ? "按键检测已开启。" : "HID 打开失败：\(result)"
+        if result != kIOReturnSuccess {
+            mappingStatus.stringValue = "按键监听启动失败（\(result)），请检查接收器和输入监控权限。"
+        }
     }
 
     @objc private func reloadInputs() {
