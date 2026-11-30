@@ -904,6 +904,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     case scrollToBottom
     case deleteBackward
     case showDesktop
+    case moveWindowToOtherDisplay
+    case switchPrimaryDisplay
     case contextMenu
     case appSwitcher
     case volumeUp
@@ -966,6 +968,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .scrollToBottom: return localization.text("action.scroll_to_bottom")
         case .deleteBackward: return localization.text("action.delete_backspace")
         case .showDesktop: return localization.text("action.show_desktop")
+        case .moveWindowToOtherDisplay: return localization.text("action.move_window_other_display")
+        case .switchPrimaryDisplay: return localization.text("action.switch_primary_display")
         case .contextMenu: return localization.text("action.context_menu")
         case .appSwitcher: return localization.text("action.app_switcher")
         case .volumeUp: return localization.text("action.system_volume_up")
@@ -1098,7 +1102,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
              .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .scrollUp, .scrollDown,
              .pageUp, .pageDown, .scrollToTop, .scrollToBottom, .deleteBackward:
             return .basicKeys
-        case .showDesktop, .contextMenu, .appSwitcher, .volumeUp, .volumeDown, .volumeMute,
+        case .showDesktop, .moveWindowToOtherDisplay, .switchPrimaryDisplay, .contextMenu, .appSwitcher, .volumeUp, .volumeDown, .volumeMute,
              .playPause, .previousCommandLeft, .nextCommandRight, .toggleLongRecording:
             return .systemAndMedia
         case .customShortcut:
@@ -1122,6 +1126,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     var allowsRepeat: Bool {
         ![
             .customShortcut,
+            .moveWindowToOtherDisplay,
+            .switchPrimaryDisplay,
             .focusInput,
             // 到边缘是一次性跳转，按住连发没有意义（PRODUCT_SPEC）。
             .scrollToTop,

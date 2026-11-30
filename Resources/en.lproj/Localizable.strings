@@ -1450,3 +1450,6 @@
 
 "remote.button.full.page_up" = "PG+ Page Up";
 "remote.button.full.page_down" = "PG− Page Down";
+
+"action.move_window_other_display" = "Move Window to Other Display";
+"action.switch_primary_display" = "Switch Primary Display";

@@ -1449,3 +1449,6 @@
 
 "remote.button.full.page_up" = "PG+ 上翻页";
 "remote.button.full.page_down" = "PG− 下翻页";
+
+"action.move_window_other_display" = "窗口移到另一屏幕";
+"action.switch_primary_display" = "主副显示器切换";

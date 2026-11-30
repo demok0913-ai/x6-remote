@@ -4,6 +4,44 @@ import Foundation
 
 @MainActor
 enum X6PageButtonTests {
+    static func testDisplayTogglePreservesArrangementAndRoundTrips() throws {
+        let a = DisplayOrigin(id: 1, x: 0, y: 0)
+        let b = DisplayOrigin(id: 2, x: -1920, y: 150)
+        let next = try unwrap(MainDisplaySwitcher.translatedOrigins([a, b], newMain: 2))
+        requireEqual(next.first, DisplayOrigin(id: 2, x: 0, y: 0))
+        requireEqual(next.last, DisplayOrigin(id: 1, x: 1920, y: -150))
+        let back = try unwrap(MainDisplaySwitcher.translatedOrigins(next, newMain: 1))
+        requireEqual(back, [a, b])
+        requireNil(MainDisplaySwitcher.translatedOrigins([a, b], newMain: 99))
+        requireNil(MainDisplaySwitcher.translatedOrigins([DisplayOrigin(id: 1, x: .nan, y: 0)], newMain: 1))
+        let above = DisplayOrigin(id: 3, x: 0, y: -1080)
+        let multiple = try unwrap(MainDisplaySwitcher.translatedOrigins([a, b, above], newMain: 3))
+        requireEqual(multiple.first, DisplayOrigin(id: 3, x: 0, y: 0))
+        requireEqual(multiple.last, DisplayOrigin(id: 2, x: -1920, y: 1230))
+        requireFalse(ButtonAction.switchPrimaryDisplay.allowsRepeat)
+        requireEqual(ButtonAction.switchPrimaryDisplay.category, .systemAndMedia)
+    }
+
+    static func testWindowTransferFitsSmallerDisplayAndReturns() {
+        let a = CGRect(x: 0, y: 25, width: 1920, height: 1055)
+        let b = CGRect(x: -1920, y: 25, width: 1920, height: 1055)
+        let original = CGRect(x: 240, y: 100, width: 1000, height: 700)
+        let moved = DisplayWindowGeometry.targetFrame(original, from: a, to: b)
+        requireEqual(moved.size, original.size)
+        requireEqual(DisplayWindowGeometry.targetFrame(moved, from: b, to: a), original)
+        let small = CGRect(x: 0, y: -600, width: 800, height: 600)
+        let fitted = DisplayWindowGeometry.targetFrame(original, from: a, to: small)
+        requireTrue(small.contains(fitted))
+        requireEqual(fitted.size, small.size)
+    }
+
+    static func testScrollActionsSubmitExactlyOneLine() {
+        var lines: [Int32] = []
+        requireTrue(KeyboardInjector.send(.scrollUp, accessibilityTrusted: { true }, scrollPoster: { lines.append($0) }))
+        requireTrue(KeyboardInjector.send(.scrollDown, accessibilityTrusted: { true }, scrollPoster: { lines.append($0) }))
+        requireEqual(lines, [1, -1])
+    }
+
     static func testNativePageOwnershipSurvivesRestartWithoutKeepingKeysSuppressed() throws {
         let suite = "X6NativePageChecks." + UUID().uuidString
         let defaults = try unwrap(UserDefaults(suiteName: suite))
@@ -146,6 +184,9 @@ private func unwrap<T>(_ value: T?) throws -> T { guard let value else { throw N
 @_cdecl("x6_page_checks")
 public func x6PageChecks() -> Int32 {
     do {
+        try X6PageButtonTests.testDisplayTogglePreservesArrangementAndRoundTrips()
+        X6PageButtonTests.testWindowTransferFitsSmallerDisplayAndReturns()
+        X6PageButtonTests.testScrollActionsSubmitExactlyOneLine()
         X6PageButtonTests.testNativePageSuppressionPreservesOtherMappingsAndRestoresOnPause()
         X6PageButtonTests.testNativePageSuppressionRollsBackFailedServiceAndHandlesReconnect()
         try X6PageButtonTests.testNativePageOwnershipSurvivesRestartWithoutKeepingKeysSuppressed()
@@ -153,7 +194,7 @@ public func x6PageChecks() -> Int32 {
         try X6PageButtonTests.testPageButtonsHaveIndependentPersistentSlotsWithoutChangingXiaomiLayout()
         try X6PageButtonTests.testLearningPageButtonCannotStealExistingPhysicalBinding()
         try X6PageButtonTests.testSavingPageMappingPreservesExistingShortcutAfterReload()
-        print("PASS: X6 page hotspots, independent slots, persistence, duplicate-binding protection, routing")
+        print("PASS: X6 display geometry, one-line scroll, page hotspots, independent slots, persistence, duplicate-binding protection, routing")
         return 0
     } catch { print("FAIL: \(error)"); return 1 }
 }

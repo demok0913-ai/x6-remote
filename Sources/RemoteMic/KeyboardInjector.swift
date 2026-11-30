@@ -191,7 +191,7 @@ enum KeyboardInjector {
     static let weChatComposerVerticalRatio = 0.85
     /// One scroll action moves the conversation by this many lines; the 100ms
     /// repeat interval turns a held D-pad key into a steady scroll.
-    static let scrollLineCount: Int32 = 3
+    static let scrollLineCount: Int32 = 1
 
     /// Page up / down scroll the recorded or preset region of the frontmost app.
     /// Never falls back to the window centre (decision S6).
@@ -442,6 +442,10 @@ enum KeyboardInjector {
             keyPoster(51, [])
         case .showDesktop:
             keyPoster(103, .maskSecondaryFn)
+        case .moveWindowToOtherDisplay:
+            return WindowDisplayMover.moveFrontmost()
+        case .switchPrimaryDisplay:
+            return MainDisplaySwitcher.toggle()
         case .contextMenu:
             keyPoster(contextualMenuKeyCode, [])
         case .appSwitcher:
